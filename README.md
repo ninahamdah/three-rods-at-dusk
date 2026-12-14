@@ -25,7 +25,7 @@ on the bite flash, then fight three fish at the same time.
   green-gold forehead) — scales, gills, eyes, mouths and fins per species,
   bait rigged with Q — matched family bites x3 as often (jig, minnow, shrimp, worm)
 - 24 harbor spots on the Harbor Road map, each favoring one family;
-  tackle shop + day log receipt (carbon rod, sealed drag reel, braided
+  tackle shop with Gear / Spots / Fish log tabs: fish-log grid 8/12 families (all 12 = +25% coins, real in bank math), gear upgrade rows with level dots + Buy prices (carbon rod, sealed drag reel, braided
   line, circle hooks, chum) with a gear close-up; 12 family bosses
   including OLD BILL OF THE BREAKWATER, a 157.2 kg blue marlin
 - Footer counts, generated and asserted in `game/src/data.js`:
