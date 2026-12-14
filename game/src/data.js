@@ -77,7 +77,7 @@ export const CARD_EFFECTS = [
   ["Spare Spool", "snap limit +30 this fight"],
   ["Gaff Ready", "land the selected fish now at x1"],
   ["Slack Hand", "release: fish calms, stamina -20%"],
-  ["Fresh Leader", "repair: tension floor reset"],
+  ["Fresh Leader", "repair: tension reset to 35% green"],
   ["Polarized Eye", "reveal NEXT/THEN for all 3 lines"],
   ["Heavy Sinker", "dive pull x2.2 this fight"],
   ["Live Shrimp", "snapper-class fish price +40%"],

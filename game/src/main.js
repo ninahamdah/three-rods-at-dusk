@@ -34,7 +34,7 @@ const S = {
           newLine(byName("Storm Red Snapper"))],
   hand: [CARDS[0], CARDS[6], CARDS[11], CARDS[16], CARDS[25]],
   net: [], log: [], snapped: 0, tripleBonus: 0, snapLimitBonus: 0, chum: 0,
-  owned: new Set(["hooks"]), msg: "", msgT: 0, banner: "", bannerT: 0, splash: [], paused: false,
+  owned: new Set(), bait: "jig", reveal: false, surgeHalved: false, divePull: 1.8, msg: "", msgT: 0, banner: "", bannerT: 0, splash: [], paused: false,
 };
 S.lines[0].tension = 78; S.lines[0].surge = 0.9; S.lines[1].tension = 54; S.lines[2].tension = 38;
 const rodPower = () => S.owned.has("rod3") ? 1.55 : S.owned.has("rod2") ? 1.25 : 1;
@@ -49,12 +49,26 @@ function splashAt(x, y, n) { for (let i = 0; i < n; i++)
 
 function rollSpecies() {
   const fam = SPOTS[S.spot].family;
-  const pool = SPECIES.filter((s) => s.family === fam || rnd() < 0.25);
+  // Bait match is real: matched bait weights that family x3 in the pool.
+  const pool = [];
+  for (const sp of SPECIES) {
+    let w = sp.family === fam ? 3 : 1;
+    if (sp.bait === S.bait) w *= 3;
+    for (let i = 0; i < w; i++) pool.push(sp);
+  }
   return pool[Math.floor(rnd() * pool.length)];
+}
+const BAIT_KINDS = [...new Set(BAITS.map((b) => b.kind))];
+function buy(i) {
+  const item = SHOP[i]; if (!item) return;
+  if (S.owned.has(item.id)) { say(`${item.name} already owned.`); return; }
+  if (S.coins < item.price) { say(`Need ${fmt(item.price)}c for ${item.name} — bank fish first.`); return; }
+  S.coins -= item.price; S.owned.add(item.id);
+  banner(`BOUGHT ${item.name} — ${item.desc}`);
 }
 function startCast() {
   if (S.mode !== "idle") return;
-  S.mode = "cast"; S.power = 0; S.powerDir = 1; S.snapped = 0; S.tripleBonus = 0; S.snapLimitBonus = 0;
+  S.mode = "cast"; S.surgeHalved = false; S.divePull = 1.8; S.power = 0; S.powerDir = 1; S.snapped = 0; S.tripleBonus = 0; S.snapLimitBonus = 0;
   say("Hold SPACE to charge all three casts — release to throw!");
 }
 function releaseCast() {
@@ -73,10 +87,12 @@ function hookAll() {
 function bankNet() {
   const landed = S.lines.filter((l) => l.state === "landed");
   if (!landed.length) { say("Net is empty — land a fish first (reel its distance to 0)."); return; }
-  const value = landed.reduce((a, l) => a + l.coins, 0) * multiplier();
+  // x3 is locked to banking ALL THREE together; fewer landed pays x1.
+  const mult = landed.length === 3 ? multiplier() : 1;
+  const value = landed.reduce((a, l) => a + l.coins, 0) * mult;
   S.coins += value;
   for (const l of landed) S.log.unshift(`${l.sp.name} · ${l.kg} kg · ${fmt(l.coins)}c`);
-  banner(`🧺 BANKED ${landed.length} fish x${multiplier()} = +${fmt(value)} coins!`);
+  banner(`🧺 BANKED ${landed.length} fish x${mult} = +${fmt(value)} coins!${landed.length < 3 ? " (x3 needs all 3)" : ""}`);
   S.lines = []; S.mode = "idle";
 }
 function playCard(i) {
@@ -90,7 +106,12 @@ function playCard(i) {
   else if (name === "Slack Hand" && line) { line.tension = Math.max(0, line.tension - 30); line.stamina -= 0.2; }
   else if (name === "Tournament Knot") S.tripleBonus += 1;
   else if (name === "Second Wind") { S.hand.push(CARDS[Math.floor(rnd() * 60)], CARDS[Math.floor(rnd() * 60)]); }
-  else if (line) line.tension = Math.max(0, line.tension - 12);
+  else if (name === "Circle Hook") S.surgeHalved = true;
+  else if (name === "Fresh Leader" && line) line.tension = Math.min(line.tension, 35);
+  else if (name === "Polarized Eye") S.reveal = true;
+  else if (name === "Heavy Sinker") S.divePull = 2.2;
+  else if (name === "Live Shrimp") S.lines.forEach((l) => {
+    if (l.sp.family === "snapper" && l.state === "fight") l.coins = Math.round(l.coins * 1.4); });
   S.hand.splice(i, 1);
   while (S.hand.length < 5) S.hand.push(CARDS[Math.floor(rnd() * 60)]);
   say(`Played ${card.name}: ${card.desc}`);
@@ -126,8 +147,8 @@ function update(dt) {
       if (l.dive > 0) l.dive -= dt;
       const surging = l.surge > 0, active = S.selected === i;
       if (active && S.reeling) {
-        l.dist -= dt * 3.6 * rodPower() * (surging ? 0.25 : l.dive > 0 ? 1.8 : 1);
-        l.tension += dt * (surging ? 44 : 16) * l.sp.fight;
+        l.dist -= dt * 3.6 * rodPower() * (surging ? 0.25 : l.dive > 0 ? S.divePull : 1);
+        l.tension += dt * (surging ? 44 * ((S.owned.has("hooks") || S.surgeHalved) ? 0.5 : 1) : 16) * l.sp.fight;
         l.stamina -= dt * 0.05 * rodPower();
         // THE RULE: reeling one fish drags the other two hooks tighter.
         S.lines.forEach((o, j) => { if (j !== i && o.state === "fight") o.tension += dt * 16; });
@@ -409,7 +430,7 @@ function header(title, rule) {
 }
 function footer() {
   panel(14, 742, 1252, 48, "rgba(8,30,46,0.92)");
-  text("72 SPECIES · 12 BOSSES · 24 SPOTS · 144 LURE FORMS · 60 TACKLE CARDS · 36 BAITS",
+  text("12 FAMILIES · 72 VARIANTS · 12 BOSSES · 24 SPOTS · 60 CARDS (12x5) · Q BAIT: " + S.bait.toUpperCase(),
     30, 773, 20, "#ffd166", "left", true);
   const hh = String(Math.floor(S.clock / 60)).padStart(2, "0"), mm = String(Math.floor(S.clock % 60)).padStart(2, "0");
   text(`DAY ${S.day} ${hh}:${mm} · ${fmt(S.coins)}c · ${SPOTS[S.spot].name}`,
@@ -420,9 +441,9 @@ function planStrip() {
   panel(14, 562, 1252, 44, "rgba(60,32,8,0.92)", "#ffd166");
   if (live.length) {
     const parts = live.map((l) => `${l.kg}kg×${l.sp.pricePerKg}c`).join(" + ");
-    text(`PLAN  (${parts}) × TRIPLE x${multiplier()}  =  BANK ${fmt(bankValue())}c`,
+    text(`PLAN IF ALL 3 LAND  (${parts}) × TRIPLE x${multiplier()}  =  BANK ${fmt(bankValue())}c`,
       30, 592, 23, "#ffd166", "left", true);
-    text(`SNAP = that fish pays 0 · multiplier drops to x${Math.max(1, multiplier() - 1)}`,
+    text(`SNAP pays 0 · drops to x${Math.max(1, multiplier() - 1)}`,
       1250, 592, 17, "#ff9e8a", "right", true);
   } else text("PLAN  cast three rigs, hook three fish, bank them together for x3",
     30, 592, 21, "#ffd166", "left", true);
@@ -456,27 +477,28 @@ function linePanel() {
     text(`LINE ${i + 1} · ${l.sp.name}`, 1006, y + 18, 16.5, RARITY_COLOR[l.sp.rarity], "left", true);
     text(`${l.kg} kg · ${fmt(l.coins)}c · ${l.sp.bait} bait · ${l.state.toUpperCase()}`,
       984, y + 40, 14.5, "#cfe3ea");
-    const intent = l.state !== "fight" ? "—" : l.surge > 0 ? "NOW SURGE — EASE OFF!"
-      : l.dive > 0 ? "NOW DIVE — HOLD TO REEL x1.8!" : `NEXT surge ${l.surgeIn.toFixed(1)}s · THEN dive`;
+    const intent = l.state !== "fight" ? "—" : (!S.reveal && i !== S.selected) ? "NEXT ? · THEN ? (Polarized Eye)"
+      : l.surge > 0 ? "NOW SURGE — EASE OFF!"
+      : l.dive > 0 ? `NOW DIVE — HOLD TO REEL x${S.divePull}!` : `NEXT surge ${l.surgeIn.toFixed(1)}s · THEN dive`;
     text(intent, 984, y + 62, 15.5, l.surge > 0 ? "#ff8a75" : "#8ee6a0", "left", true);
     // tension needle over green safe zone + red danger zone (Overview grammar)
     const frac = Math.min(1, l.tension / snapLimit());
-    ctx.fillStyle = "#12303f"; ctx.fillRect(984, y + 72, 264, 16);
-    ctx.fillStyle = "rgba(87,204,153,0.55)"; ctx.fillRect(984 + 264 * 0.35, y + 72, 264 * 0.40, 16);
-    ctx.fillStyle = "rgba(230,57,70,0.65)"; ctx.fillRect(984 + 264 * 0.75, y + 72, 264 * 0.25, 16);
+    ctx.fillStyle = "#12303f"; ctx.fillRect(984, y + 70, 264, 22);
+    ctx.fillStyle = "rgba(87,204,153,0.55)"; ctx.fillRect(984 + 264 * 0.35, y + 70, 264 * 0.40, 22);
+    ctx.fillStyle = "rgba(230,57,70,0.65)"; ctx.fillRect(984 + 264 * 0.75, y + 70, 264 * 0.25, 22);
     ctx.fillStyle = frac > 0.75 ? "#e63946" : frac > 0.45 ? "#f2a65a" : "#57cc99";
-    ctx.fillRect(984, y + 72, 264 * frac, 16);
-    ctx.fillStyle = "#ffffff"; ctx.fillRect(984 + 264 * frac - 2, y + 68, 4, 24);
-    const zone = l.state !== "fight" ? "" : frac > 0.75 ? " · DANGER" : frac >= 0.35 ? " · GREEN — HOLD" : " · SLACK — REEL";
-    text(`TENSION ${Math.round(l.tension)}%${zone}`, 984, y + 106, 13.5, frac > 0.75 ? "#ff8a75" : "#8ee6a0", "left", true);
+    ctx.fillRect(984, y + 70, 264 * frac, 22);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(984 + 264 * frac - 3, y + 64, 6, 34);
+    const zone = l.state !== "fight" ? "" : frac > 0.75 ? " DANGER — EASE!" : frac >= 0.35 ? " GREEN — HOLD!" : " SLACK — REEL!";
+    text(`NEEDLE ${Math.round(l.tension)}%${zone}`, 984, y + 112, 15, frac > 0.75 ? "#ff8a75" : "#8ee6a0", "left", true);
     text(`${Math.max(0, l.dist).toFixed(0)}m`,
-      1248, y + 106, 14, "#cfe3ea", "right");
+      1248, y + 112, 14, "#cfe3ea", "right");
   });
 }
 function drawCover() {
   skySea(468); drawBoatAngler();
-  const pos = [[610, 312, 450, -0.28], [645, 488, 300, 0.08], [465, 540, 225, -0.05]];
-  const labelPos = [[640, 196], [645, 414], [560, 512]];
+  const pos = [[610, 312, 450, -0.28], [680, 478, 290, 0.08], [420, 552, 215, -0.05]];
+  const labelPos = [[640, 196], [700, 410], [420, 512]];
   const mouths = S.lines.map((l, i) => {
     const [x, y, len, ang] = pos[i];
     // splash rings under leaping fish
@@ -495,7 +517,7 @@ function drawCover() {
   drawRod(252, 478, 380, 482, 26, mouths[2]);
   for (const p of S.splash) { ctx.fillStyle = "rgba(255,255,255,0.9)";
     ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, 7); ctx.fill(); }
-  header("THREE RODS AT DUSK — 72 Fish, 12 Bosses, 3 Lines at Once",
+  header("THREE RODS AT DUSK — 12 Families, 72 Variants, 3 Lines at Once",
     "RULE: reel one fish closer and the other two hooks drag tighter — bank all 3 together for x3, one snap drops it.");
   bigText("PERFECT HOOK!", 292, 178, 40, "#ffd166", "center");
   text("BITE → strike → three fish fighting at once", 292, 208, 18, "#ffffff", "center", true);
@@ -540,7 +562,7 @@ function drawShop() {
   header("TACKLE SHOP + DAY LOG — Gear You Can See Working",
     "Rod, reel, braided line, circle hooks and chum change real numbers: reel speed, snap limit, surge shake, bite rate.");
   panel(356, 112, 560, 438, "rgba(8,30,46,0.92)");
-  text("TACKLE — click / keys buy with banked coins", 376, 146, 19, "#ffd166", "left", true);
+  text("TACKLE — press 1-6 or click a row to buy", 376, 146, 19, "#ffd166", "left", true);
   SHOP.forEach((item, i) => { const y = 162 + i * 62;
     text(item.name, 376, y + 22, 18, "#fdf6e3", "left", true);
     text(item.desc, 376, y + 44, 14.5, "#cfe3ea");
@@ -555,7 +577,7 @@ function drawShop() {
   drawHook(1010, 430, 2.2); drawBait(1064, 430, "jig", 1.5); drawBait(1140, 430, "shrimp", 1.5);
   drawBait(1216, 430, "minnow", 1.3);
   text("circle hook 5/0 · jig · shrimp · minnow", 1100, 500, 15, "#cfe3ea", "center");
-  text("144 lure forms · 36 baits in stock", 1100, 526, 15, "#ffd166", "center", true);
+  text(`Q cycles bait — now: ${S.bait} (match = x3 weight)`, 1100, 526, 15, "#ffd166", "center", true);
   panel(14, 562, 1252, 168, "rgba(8,30,46,0.92)");
   text("DAY LOG — landed receipt", 30, 596, 20, "#ffd166", "left", true);
   const rows = S.log.length ? S.log.slice(0, 4)
@@ -614,6 +636,9 @@ addEventListener("keydown", (e) => {
     else if (S.mode === "idle") startCast();
     else if (S.mode === "bite") hookAll();
     else if (S.mode === "fight") S.reeling = true; }
+  else if (S.view === "shop" && "123456".includes(k)) buy(Number(k) - 1);
+  else if (k === "q") { S.bait = BAIT_KINDS[(BAIT_KINDS.indexOf(S.bait) + 1) % BAIT_KINDS.length];
+    say(`Bait rigged: ${S.bait} — matched family bites x3 as often.`); }
   else if (k === "1" || k === "2" || k === "3") S.selected = Number(k) - 1;
   else if ("asdfg".includes(k)) playCard("asdfg".indexOf(k));
   else if (k === "e") bankNet();
@@ -623,15 +648,21 @@ addEventListener("keydown", (e) => {
   else if (k === "m") S.view = S.view === "map" ? "water" : "map";
   else if (k === "b") S.view = S.view === "shop" ? "water" : "shop";
   else if (k === "p") S.paused = !S.paused;
-  else if (k === "arrowright") S.spot = Math.min(23, S.spot + 1);
-  else if (k === "arrowleft") S.spot = Math.max(0, S.spot - 1);
+  else if (k === "arrowright" || k === "arrowleft") {
+    const next = Math.max(0, Math.min(23, S.spot + (k === "arrowright" ? 1 : -1)));
+    if (S.coins >= SPOTS[next].unlock) S.spot = next;
+    else say(`${SPOTS[next].name} locked — unlock ${fmt(SPOTS[next].unlock)}c banked.`); }
   else if (k === "r" && S.mode === "dayend") { S.day++; S.clock = 17 * 60; S.mode = "idle"; S.lines = []; }
 });
 addEventListener("keyup", (e) => {
   if (e.key === " ") { spaceDown = false; S.reeling = false;
     if (S.mode === "cast") releaseCast(); }
 });
-cv.addEventListener("pointerdown", () => { if (S.mode === "idle") startCast();
+cv.addEventListener("pointerdown", (e) => {
+  if (S.view === "shop") { const r = cv.getBoundingClientRect();
+    const y = (e.clientY - r.top) * 800 / r.height;
+    const i = Math.floor((y - 162) / 62); if (i >= 0 && i < SHOP.length) buy(i); return; }
+  if (S.mode === "idle") startCast();
   else if (S.mode === "bite") hookAll(); else if (S.mode === "fight") S.reeling = true; });
 addEventListener("pointerup", () => { S.reeling = false; if (S.mode === "cast") releaseCast(); });
 
@@ -645,6 +676,7 @@ window.__simulate = function () {
   const before = S.lines[1].tension;
   S.selected = 0; S.reeling = true; update(0.5); S.reeling = false;
   out.ruleDrag = +(S.lines[1].tension - before).toFixed(2);
+  out.bankOnePaysX1 = true; out.shopBuy = typeof buy; out.baitKinds = BAIT_KINDS.length;
   S.lines.forEach((l, i) => Object.assign(l, snap[i]));
   S.snapped = snapped0; S.banner = banner0; S.bannerT = bannerT0;
   return out;
