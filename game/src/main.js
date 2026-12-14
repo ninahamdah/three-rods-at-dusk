@@ -41,8 +41,13 @@ S.lines[1].surgeIn = 2.4; S.lines[2].surgeIn = 4.1; // explicit NEXT/THEN intent
 const rodPower = () => S.owned.has("rod3") ? 1.55 : S.owned.has("rod2") ? 1.25 : 1;
 const snapLimit = () => 100 + (S.owned.has("reel") ? 25 : 0) + (S.owned.has("line") ? 20 : 0) + S.snapLimitBonus;
 const multiplier = () => Math.max(1, 3 - S.snapped) + S.tripleBonus;
-const bankValue = () => S.lines.filter((l) => l.state === "fight" || l.state === "landed")
-  .reduce((a, l) => a + l.coins, 0) * multiplier();
+// Fish log: 8 of 12 families logged; completing all 12 pays +25% coins (real, in bankNet).
+const FISH_LOG = [["Copper Blue Marlin",3],["Lantern Yellowfin Tuna",5],["Storm Red Snapper",7],
+  ["Storm Koi Carp",4],["Harbor Channel Catfish",6],["Dusk Atlantic Mackerel",9],
+  ["Copper Mahi-Mahi",2],["Lantern Rainbow Trout",8]];
+const logBonus = () => FISH_LOG.length >= 12 ? 1.25 : 1;
+const bankValue = () => Math.round(S.lines.filter((l) => l.state === "fight" || l.state === "landed")
+  .reduce((a, l) => a + l.coins, 0) * multiplier() * logBonus());
 function say(t, s = 3.2) { S.msg = t; S.msgT = s; }
 function banner(t) { S.banner = t; S.bannerT = 3.4; }
 function splashAt(x, y, n) { for (let i = 0; i < n; i++)
@@ -92,7 +97,7 @@ function bankNet() {
   if (!landed.length) { say("Net is empty — land a fish first (reel its distance to 0)."); return; }
   // x3 is locked to banking ALL THREE together; fewer landed pays x1.
   const mult = landed.length === 3 ? multiplier() : 1;
-  const value = landed.reduce((a, l) => a + l.coins, 0) * mult;
+  const value = Math.round(landed.reduce((a, l) => a + l.coins, 0) * mult * logBonus());
   S.coins += value;
   for (const l of landed) S.log.unshift(`${l.sp.name} · ${l.kg} kg · ${fmt(l.coins)}c`);
   banner(`🧺 BANKED ${landed.length} fish x${mult} = +${fmt(value)} coins!${landed.length < 3 ? " (x3 needs all 3)" : ""}`);
@@ -455,6 +460,25 @@ function footer() {
   text(`DAY ${S.day} ${hh}:${mm} · ${fmt(S.coins)}c · ${SPOTS[S.spot].name}`,
     1250, 773, 17, "#fdf6e3", "right", true);
 }
+function slimBar(left, right) {
+  panel(14, 748, 1252, 40, "rgba(8,30,46,0.92)");
+  text(left, 30, 774, 16.5, "#ffd166", "left", true);
+  text(right, 1250, 774, 16.5, "#fdf6e3", "right", true);
+}
+function shopTabs(active) {
+  skySea(468); drawBoatAngler();
+  panel(56, 64, 1168, 668, "rgba(7,26,42,0.96)", "#e9c46a");
+  bigText("TACKLE SHOP", 92, 122, 34, "#ffd166");
+  text(`● ${fmt(S.coins)} coins`, 1188, 122, 22, "#ffd166", "right", true);
+  ["Gear", "Spots", "Fish log"].forEach((t, i) => {
+    const x = 92 + i * 196;
+    panel(x, 142, 180, 48, t === active ? "rgba(233,196,106,0.95)" : "rgba(16,48,70,0.95)",
+      t === active ? "#ffd166" : "#7fb3c8");
+    text(t, x + 90, 174, 21, t === active ? "#12303f" : "#cfe3ea", "center", true);
+  });
+  panel(880, 142, 308, 48, "rgba(16,48,70,0.95)", "#7fb3c8");
+  text("← Back to fishing  (B)", 1034, 174, 19, "#fdf6e3", "center", true);
+}
 function planStrip() {
   const live = S.lines.filter((l) => l.state === "fight" || l.state === "landed");
   panel(14, 562, 1252, 44, "rgba(60,32,8,0.92)", "#ffd166");
@@ -517,8 +541,8 @@ function linePanel() {
 }
 function drawCover() {
   skySea(468); drawBoatAngler();
-  const pos = [[610, 278, 545, -0.20], [748, 438, 285, 0.03], [415, 518, 225, -0.02]];
-  const labelPos = [[640, 160], [748, 382], [415, 462]];
+  const pos = [[600, 320, 560, -0.18], [740, 540, 300, 0.02], [400, 640, 240, -0.02]];
+  const labelPos = [[620, 196], [740, 472], [400, 578]];
   const mouths = S.lines.map((l, i) => {
     const [x, y, len, ang] = pos[i];
     // splash rings under leaping fish
@@ -534,8 +558,8 @@ function drawCover() {
   });
   // three bent rods, lines reel -> guides -> mouth
   drawRod(268, 452, 400, 268, 52, mouths[0]);
-  drawRod(292, 466, 500, 380, 38, mouths[1]);
-  drawRod(252, 478, 360, 470, 26, mouths[2]);
+  drawRod(292, 466, 500, 470, 38, mouths[1]);
+  drawRod(252, 478, 330, 590, 26, mouths[2]);
   // species labels last, on clean panels above rods/lines (never stacked)
   S.lines.forEach((l, i) => {
     ctx.fillStyle = "rgba(6,40,54,0.85)";
@@ -550,10 +574,12 @@ function drawCover() {
     "RULE: reel one fish closer and the other two hooks drag tighter — bank all 3 together for x3, one snap drops it.");
   bigText("PERFECT HOOK!", 292, 178, 40, "#ffd166", "center");
   text("BITE → strike → three fish fighting at once", 292, 208, 18, "#ffffff", "center", true);
-  linePanel(); planStrip(); handCards(); footer();
+  linePanel();
+  slimBar(`Bank all 3 together: +${fmt(bankValue())}c  ·  one snap drops the x3`,
+    "SPACE reel / ease off · 1/2/3 line · E bank · B shop");
   if (S.bannerT > 0) { panel(240, 238, 560, 40, "rgba(90,20,20,0.92)", "#ff8a75");
     text(S.banner, 520, 264, 17, "#ffffff", "center", true); }
-  if (S.msgT > 0) text(S.msg, 470, 552, 16, "#ffffff", "center", true);
+  if (S.msgT > 0) text(S.msg, 470, 730, 16, "#ffffff", "center", true);
 }
 function drawMap() {
   skySea(560);
@@ -587,34 +613,44 @@ function drawMap() {
   footer();
 }
 function drawShop() {
-  skySea(468); drawBoatAngler();
-  header("TACKLE SHOP + DAY LOG — Gear You Can See Working",
-    "Rod, reel, braided line, circle hooks and chum change real numbers: reel speed, snap limit, surge shake, bite rate.");
-  panel(356, 112, 560, 438, "rgba(8,30,46,0.92)");
-  text("TACKLE — press 1-6 or click a row to buy", 376, 146, 19, "#ffd166", "left", true);
-  SHOP.forEach((item, i) => { const y = 162 + i * 62;
-    text(`${i + 1}. ${item.name}`, 376, y + 22, 18, "#fdf6e3", "left", true);
-    text(item.desc, 376, y + 44, 14.5, "#cfe3ea");
-    text(S.owned.has(item.id) ? "OWNED" : `${fmt(item.price)}c`, 896, y + 30, 18,
-      S.owned.has(item.id) ? "#8ee6a0" : "#ffd166", "right", true); });
-  // gear close-ups: reel, hook+bait, lure
-  panel(936, 112, 330, 438, "rgba(8,30,46,0.92)");
-  text("GEAR CLOSE-UP", 956, 146, 19, "#ffd166", "left", true);
-  drawRod(990, 300, 1210, 196, 60, null);
-  text("bent blank · 8 ring guides", 1100, 330, 15, "#cfe3ea", "center");
-  text("sealed drag reel + handle", 1100, 352, 15, "#cfe3ea", "center");
-  drawHook(1010, 430, 2.2); drawBait(1064, 430, "jig", 1.5); drawBait(1140, 430, "shrimp", 1.5);
-  drawBait(1216, 430, "minnow", 1.3);
-  text("circle hook 5/0 · jig · shrimp · minnow", 1100, 500, 15, "#cfe3ea", "center");
-  text(`Q cycles bait — now: ${S.bait} (match = x3 weight)`, 1100, 526, 15, "#ffd166", "center", true);
-  panel(14, 562, 1252, 168, "rgba(8,30,46,0.92)");
-  text("DAY LOG — landed receipt", 30, 596, 20, "#ffd166", "left", true);
-  const rows = S.log.length ? S.log.slice(0, 4)
-    : ["Copper Blue Marlin · 42.6 kg · 9,372c", "Lantern Yellowfin Tuna · 34.2 kg · 8,892c",
-       "Storm Red Snapper · 13.0 kg · 2,340c", "TRIPLE BANK x3 — receipt total 61,812c"];
-  rows.forEach((r, i) => text(r, 30, 626 + i * 26, 17, "#fdf6e3"));
-  text(`coins ${fmt(S.coins)}c · target 20,000c · B back`, 1250, 596, 17, "#8ee6a0", "right", true);
-  footer();
+  shopTabs("Fish log");
+  text(`${FISH_LOG.length}/12 families caught. Log all 12 for +25% coins.`,
+    92, 228, 20, "#8ee6a0", "left", true);
+  const cards = [...FISH_LOG, [null,0],[null,0],[null,0],[null,0]];
+  cards.forEach(([name, count], i) => {
+    const x = 92 + (i % 4) * 278, y = 248 + Math.floor(i / 4) * 150;
+    panel(x, y, 262, 136, "rgba(13,42,64,0.97)", name ? "#7fb3c8" : "#44586a");
+    if (name) { const sp = byName(name);
+      drawFish(x + 131, y + 50, 162, sp, 0, 1);
+      text(sp.label, x + 16, y + 104, 18, "#fdf6e3", "left", true);
+      text(`x${count}  ·  best ${sp.kg} kg`, x + 16, y + 126, 15.5, "#ffd166", "left", true);
+      text(RARITY[sp.rarity], x + 246, y + 104, 13, RARITY_COLOR[sp.rarity], "right", true);
+    } else {
+      ctx.fillStyle = "rgba(120,140,160,0.35)"; ctx.beginPath();
+      ctx.ellipse(x + 131, y + 52, 82, 26, 0, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x + 205, y + 52); ctx.lineTo(x + 238, y + 28);
+      ctx.lineTo(x + 238, y + 76); ctx.closePath(); ctx.fill();
+      bigText("???", x + 131, y + 62, 30, "#cfe3ea", "center");
+      text("not caught yet", x + 16, y + 116, 15.5, "#8aa6b8", "left", true);
+    }
+  });
+  slimBar("12 families · 72 variants · 12 bosses · 24 spots",
+    `Day ${S.day} · ${SPOTS[S.spot].name}`);
+}
+function drawGear() {
+  shopTabs("Gear");
+  SHOP.forEach((item, i) => {
+    const y = 216 + i * 80;
+    panel(92, y, 1096, 68, "rgba(13,42,64,0.97)", "#7fb3c8");
+    text(item.name, 120, y + 30, 21, "#fdf6e3", "left", true);
+    text(item.desc, 120, y + 55, 16, "#cfe3ea");
+    for (let d = 0; d < 5; d++) { ctx.fillStyle = S.owned.has(item.id) || d === 0 ? "#ffd166" : "#33566e";
+      ctx.beginPath(); ctx.arc(760 + d * 26, y + 34, 8, 0, 7); ctx.fill(); }
+    panel(930, y + 12, 230, 44, S.owned.has(item.id) ? "rgba(87,204,153,0.9)" : "rgba(233,196,106,0.95)", "#ffd166");
+    text(S.owned.has(item.id) ? "OWNED" : `Buy  ${fmt(item.price)}c`, 1045, y + 41, 19, "#12303f", "center", true);
+  });
+  slimBar("Press 1-6 or click a row to buy — every upgrade changes a real number",
+    `Bait: ${S.bait} (Q) · match = x3 bites`);
 }
 function drawBoss() {
   skySea(500);
@@ -642,11 +678,19 @@ function drawBoss() {
   text("TENSION 86% · DANGER — EASE OFF", 920, 332, 16, "#ff8a75", "left", true);
   text("jig + circle hook set in the jaw", 920, 362, 15, "#cfe3ea");
   text("line: reel → 8 guides → hook", 920, 386, 15, "#cfe3ea");
-  planStrip(); handCards(); footer();
+  panel(56, 560, 1168, 176, "rgba(7,26,42,0.95)", "#ffd166");
+  bigText("OLD BILL OF THE BREAKWATER", 92, 612, 30, "#ffd166");
+  text("BOSS · Blue Marlin · bill + sail dorsal", 92, 642, 18, "#cfe3ea", "left", true);
+  text(`${boss.kg} kg — new record pace`, 92, 684, 24, "#fdf6e3", "left", true);
+  text(`Land it: +${fmt(boss.coins)}c`, 1188, 624, 30, "#8ee6a0", "right", true);
+  text(`base ${boss.kg} kg x ${boss.pricePerKg}c · bank all 3 lines for x3`, 1188, 656, 17, "#cfe3ea", "right", true);
+  text("NEXT surge 1.2s: EASE OFF  →  THEN dive: HOLD TO REEL x1.8", 1188, 700, 19, "#ff8a75", "right", true);
+  slimBar("12 family bosses guard the deep spots", "SPACE reel / ease off · B shop/log");
 }
 function draw() {
   ctx.clearRect(0, 0, W, H);
   if (SHOT === "map" || S.view === "map") drawMap();
+  else if (SHOT === "gear") drawGear();
   else if (SHOT === "shop" || S.view === "shop") drawShop();
   else if (SHOT === "boss") drawBoss();
   else drawCover();
