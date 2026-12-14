@@ -23,14 +23,13 @@ on the bite flash, then fight three fish at the same time.
   spiny dorsal), koi (patches, barbels), channel catfish (long whiskers,
   adipose fin), mackerel (wavy back stripes), grouper, mahi-mahi (steep
   green-gold forehead) — scales, gills, eyes, mouths and fins per species,
-  bait matched to target (jig, minnow, shrimp, worm)
+  bait rigged with Q — matched family bites x3 as often (jig, minnow, shrimp, worm)
 - 24 harbor spots on the Harbor Road map, each favoring one family;
   tackle shop + day log receipt (carbon rod, sealed drag reel, braided
   line, circle hooks, chum) with a gear close-up; 12 family bosses
   including OLD BILL OF THE BREAKWATER, a 157.2 kg blue marlin
 - Footer counts, generated and asserted in `game/src/data.js`:
-  72 species · 12 bosses · 24 spots · 144 lure forms · 60 tackle cards ·
-  36 baits. A hand of 5 tackle cards changes real state (drag brake,
+  12 families · 72 variants · 12 bosses · 24 spots · 60 tackle cards (12 effects x 5 tiers). A hand of 5 tackle cards changes real state (drag brake,
   fresh leader, gaff, circle hook)
 
 ## Play
